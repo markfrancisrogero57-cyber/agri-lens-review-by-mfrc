@@ -1,0 +1,6 @@
+{
+  "name": "Agri Lens Review By MFRC",
+  "description": "Agri Lens Review is a carefully crafted review application created by Mark Francis R. Cosme, a Registered Agriculturist, designed to help future agriculturists master all 6 licensure exam subjects with offline notes, PDFs, quizzes, mock board exams, flashcards, animated diagrams, glossary, community tips, and inclusive PWD accessibility features.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

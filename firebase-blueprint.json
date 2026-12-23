@@ -1,0 +1,306 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated learner profile synced via Google Sign-In.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the signed-in user."
+        },
+        "displayName": {
+          "type": "string",
+          "description": "User display name from Google Sign-In."
+        },
+        "email": {
+          "type": "string",
+          "description": "Private user email address (owner-only access)."
+        },
+        "photoUrl": {
+          "type": "string",
+          "description": "Optional profile photo URL."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Creation timestamp set via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Last update timestamp set via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": ["userId", "displayName", "createdAt", "updatedAt"]
+    },
+    "FavoriteLesson": {
+      "title": "FavoriteLesson",
+      "description": "A lesson marked as favorite by the user. Document ID is lessonId.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID."
+        },
+        "savedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Timestamp set via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": ["userId", "savedAt"]
+    },
+    "CompletedLesson": {
+      "title": "CompletedLesson",
+      "description": "A lesson marked completed by the user. Document ID is lessonId.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID."
+        },
+        "subjectId": {
+          "type": "string",
+          "description": "Subject identifier owning this lesson."
+        },
+        "completedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Timestamp set via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": ["userId", "subjectId", "completedAt"]
+    },
+    "BookmarkedQuestion": {
+      "title": "BookmarkedQuestion",
+      "description": "A quiz question bookmarked for review. Document ID is questionId.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID."
+        },
+        "subjectId": {
+          "type": "string",
+          "description": "Subject identifier for this question."
+        },
+        "savedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Timestamp set via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": ["userId", "subjectId", "savedAt"]
+    },
+    "QuizAttempt": {
+      "title": "QuizAttempt",
+      "description": "Recorded score from a subject quiz or AgLE mock board exam.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID."
+        },
+        "subjectId": {
+          "type": "string",
+          "description": "Subject identifier, mock_exam, or bookmarked."
+        },
+        "score": {
+          "type": "integer",
+          "description": "Number of correct answers."
+        },
+        "total": {
+          "type": "integer",
+          "description": "Total number of questions."
+        },
+        "durationSeconds": {
+          "type": "integer",
+          "description": "Time taken in seconds."
+        },
+        "timedMode": {
+          "type": "boolean",
+          "description": "Whether timed board exam mode was active."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Completion timestamp set via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": ["userId", "subjectId", "score", "total", "durationSeconds", "timedMode", "createdAt"]
+    },
+    "CustomFlashcard": {
+      "title": "CustomFlashcard",
+      "description": "User-authored flashcard synced across devices.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID."
+        },
+        "subjectId": {
+          "type": "string",
+          "description": "Subject identifier."
+        },
+        "front": {
+          "type": "string",
+          "description": "Question or term prompt on card front."
+        },
+        "back": {
+          "type": "string",
+          "description": "Answer or definition on card back."
+        },
+        "category": {
+          "type": "string",
+          "description": "Card category label."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Creation timestamp set via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Last update timestamp set via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": ["userId", "subjectId", "front", "back", "category", "createdAt", "updatedAt"]
+    },
+    "UserStudySettings": {
+      "title": "UserStudySettings",
+      "description": "Synced PWD accessibility preferences, language, exam date, and custom labels.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID."
+        },
+        "contrastMode": {
+          "type": "string",
+          "enum": ["LIGHT", "DARK", "YELLOW_ON_BLACK", "WHITE_ON_BLACK"]
+        },
+        "textScaleFactor": {
+          "type": "number"
+        },
+        "speechRate": {
+          "type": "number"
+        },
+        "speechPitch": {
+          "type": "number"
+        },
+        "audioFeedbackEnabled": {
+          "type": "boolean"
+        },
+        "autoProceedSeconds": {
+          "type": "integer"
+        },
+        "simpleModeEnabled": {
+          "type": "boolean"
+        },
+        "autoReadModule": {
+          "type": "boolean"
+        },
+        "languageCode": {
+          "type": "string",
+          "enum": ["en", "fil"]
+        },
+        "examDateMillis": {
+          "type": "integer"
+        },
+        "customAppName": {
+          "type": "string"
+        },
+        "customAppSubtitle": {
+          "type": "string"
+        },
+        "customAppTagline": {
+          "type": "string"
+        },
+        "customMockExamName": {
+          "type": "string"
+        },
+        "customCountdownName": {
+          "type": "string"
+        },
+        "customModulesName": {
+          "type": "string"
+        },
+        "customFlashcardsName": {
+          "type": "string"
+        },
+        "customFormulasName": {
+          "type": "string"
+        },
+        "customMnemonicsName": {
+          "type": "string"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Creation timestamp set via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Last update timestamp set via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "userId",
+        "contrastMode",
+        "textScaleFactor",
+        "speechRate",
+        "speechPitch",
+        "audioFeedbackEnabled",
+        "autoProceedSeconds",
+        "simpleModeEnabled",
+        "autoReadModule",
+        "languageCode",
+        "examDateMillis",
+        "customAppName",
+        "customAppSubtitle",
+        "customAppTagline",
+        "customMockExamName",
+        "customCountdownName",
+        "customModulesName",
+        "customFlashcardsName",
+        "customFormulasName",
+        "customMnemonicsName",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private authenticated user profile document."
+    },
+    "/users/{userId}/favorite_lessons/{lessonId}": {
+      "schema": { "$ref": "#/entities/FavoriteLesson" },
+      "description": "Per-user favorite lessons keyed by lessonId."
+    },
+    "/users/{userId}/completed_lessons/{lessonId}": {
+      "schema": { "$ref": "#/entities/CompletedLesson" },
+      "description": "Per-user completed lessons keyed by lessonId."
+    },
+    "/users/{userId}/bookmarked_questions/{questionId}": {
+      "schema": { "$ref": "#/entities/BookmarkedQuestion" },
+      "description": "Per-user bookmarked quiz questions keyed by questionId."
+    },
+    "/users/{userId}/quiz_attempts/{attemptId}": {
+      "schema": { "$ref": "#/entities/QuizAttempt" },
+      "description": "Per-user quiz and mock board exam attempt history."
+    },
+    "/users/{userId}/custom_flashcards/{cardId}": {
+      "schema": { "$ref": "#/entities/CustomFlashcard" },
+      "description": "Per-user custom flashcards."
+    },
+    "/users/{userId}/preferences/{prefId}": {
+      "schema": { "$ref": "#/entities/UserStudySettings" },
+      "description": "Per-user synced accessibility preferences and custom feature names (prefId = 'settings')."
+    }
+  }
+}

@@ -1,0 +1,299 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Reusable Global Helpers ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidTimestamp(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+
+    // --- Entity Validation Helpers ---
+    function isValidUserProfile(data) {
+      return data.userId is string && data.userId == request.auth.uid &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120 &&
+             (!('email' in data) || (data.email is string && data.email.size() <= 254)) &&
+             (!('photoUrl' in data) || (data.photoUrl is string && data.photoUrl.size() <= 500)) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidFavoriteLesson(data) {
+      return data.userId is string && data.userId == request.auth.uid &&
+             isValidTimestamp(data.savedAt);
+    }
+
+    function isValidCompletedLesson(data) {
+      return data.userId is string && data.userId == request.auth.uid &&
+             isValidId(data.subjectId) &&
+             isValidTimestamp(data.completedAt);
+    }
+
+    function isValidBookmarkedQuestion(data) {
+      return data.userId is string && data.userId == request.auth.uid &&
+             isValidId(data.subjectId) &&
+             isValidTimestamp(data.savedAt);
+    }
+
+    function isValidQuizAttempt(data) {
+      return data.userId is string && data.userId == request.auth.uid &&
+             isValidId(data.subjectId) &&
+             data.score is int && data.score >= 0 && data.score <= 1000 &&
+             data.total is int && data.total >= 1 && data.total <= 1000 &&
+             data.score <= data.total &&
+             data.durationSeconds is int && data.durationSeconds >= 0 && data.durationSeconds <= 86400 &&
+             data.timedMode is bool &&
+             isValidTimestamp(data.createdAt);
+    }
+
+    function isValidCustomFlashcard(data) {
+      return data.userId is string && data.userId == request.auth.uid &&
+             isValidId(data.subjectId) &&
+             data.front is string && data.front.size() >= 1 && data.front.size() <= 1000 &&
+             data.back is string && data.back.size() >= 1 && data.back.size() <= 2000 &&
+             data.category is string && data.category.size() >= 1 && data.category.size() <= 100 &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidUserStudySettings(data) {
+      return data.userId is string && data.userId == request.auth.uid &&
+             data.contrastMode is string && data.contrastMode in ['LIGHT', 'DARK', 'YELLOW_ON_BLACK', 'WHITE_ON_BLACK'] &&
+             data.textScaleFactor is number && data.textScaleFactor >= 1.0 && data.textScaleFactor <= 1.75 &&
+             data.speechRate is number && data.speechRate >= 0.6 && data.speechRate <= 1.6 &&
+             data.speechPitch is number && data.speechPitch >= 0.7 && data.speechPitch <= 1.4 &&
+             data.audioFeedbackEnabled is bool &&
+             data.autoProceedSeconds is int && data.autoProceedSeconds >= 0 && data.autoProceedSeconds <= 60 &&
+             data.simpleModeEnabled is bool &&
+             data.autoReadModule is bool &&
+             data.languageCode is string && data.languageCode in ['en', 'fil'] &&
+             data.examDateMillis is int && data.examDateMillis >= 0 &&
+             data.customAppName is string && data.customAppName.size() <= 120 &&
+             data.customAppSubtitle is string && data.customAppSubtitle.size() <= 120 &&
+             data.customAppTagline is string && data.customAppTagline.size() <= 160 &&
+             data.customMockExamName is string && data.customMockExamName.size() <= 120 &&
+             data.customCountdownName is string && data.customCountdownName.size() <= 120 &&
+             data.customModulesName is string && data.customModulesName.size() <= 120 &&
+             data.customFlashcardsName is string && data.customFlashcardsName.size() <= 120 &&
+             data.customFormulasName is string && data.customFormulasName.size() <= 120 &&
+             data.customMnemonicsName is string && data.customMnemonicsName.size() <= 120 &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    // --- User Profile (Owner-Only, PII Isolated) ---
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && isOwner(userId);
+      allow list: if false;
+
+      allow create: if isSignedIn() &&
+                       isValidId(userId) &&
+                       isOwner(userId) &&
+                       incoming().keys().hasAll(['userId', 'displayName', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'displayName', 'email', 'photoUrl', 'createdAt', 'updatedAt']) &&
+                       isValidUserProfile(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidUserProfile(incoming()) &&
+                       isValidId(userId) &&
+                       isOwner(userId) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'email', 'photoUrl', 'updatedAt']);
+
+      allow delete: if isSignedIn() && isValidId(userId) && isOwner(userId);
+
+      // --- Favorite Lessons ---
+      match /favorite_lessons/{lessonId} {
+        allow get: if isSignedIn() && isValidId(userId) && isValidId(lessonId) && isOwner(userId);
+        allow list: if isSignedIn() && isValidId(userId) && isOwner(userId);
+
+        allow create: if isSignedIn() &&
+                         isValidId(userId) &&
+                         isValidId(lessonId) &&
+                         isOwner(userId) &&
+                         incoming().keys().hasAll(['userId', 'savedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'savedAt']) &&
+                         isValidFavoriteLesson(incoming());
+
+        allow update: if isSignedIn() &&
+                         isValidFavoriteLesson(incoming()) &&
+                         isValidId(userId) &&
+                         isValidId(lessonId) &&
+                         isOwner(userId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['savedAt']);
+
+        allow delete: if isSignedIn() && isValidId(userId) && isValidId(lessonId) && isOwner(userId);
+      }
+
+      // --- Completed Lessons ---
+      match /completed_lessons/{lessonId} {
+        allow get: if isSignedIn() && isValidId(userId) && isValidId(lessonId) && isOwner(userId);
+        allow list: if isSignedIn() && isValidId(userId) && isOwner(userId);
+
+        allow create: if isSignedIn() &&
+                         isValidId(userId) &&
+                         isValidId(lessonId) &&
+                         isOwner(userId) &&
+                         incoming().keys().hasAll(['userId', 'subjectId', 'completedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'subjectId', 'completedAt']) &&
+                         isValidCompletedLesson(incoming());
+
+        allow update: if isSignedIn() &&
+                         isValidCompletedLesson(incoming()) &&
+                         isValidId(userId) &&
+                         isValidId(lessonId) &&
+                         isOwner(userId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['subjectId', 'completedAt']);
+
+        allow delete: if isSignedIn() && isValidId(userId) && isValidId(lessonId) && isOwner(userId);
+      }
+
+      // --- Bookmarked Questions ---
+      match /bookmarked_questions/{questionId} {
+        allow get: if isSignedIn() && isValidId(userId) && isValidId(questionId) && isOwner(userId);
+        allow list: if isSignedIn() && isValidId(userId) && isOwner(userId);
+
+        allow create: if isSignedIn() &&
+                         isValidId(userId) &&
+                         isValidId(questionId) &&
+                         isOwner(userId) &&
+                         incoming().keys().hasAll(['userId', 'subjectId', 'savedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'subjectId', 'savedAt']) &&
+                         isValidBookmarkedQuestion(incoming());
+
+        allow update: if isSignedIn() &&
+                         isValidBookmarkedQuestion(incoming()) &&
+                         isValidId(userId) &&
+                         isValidId(questionId) &&
+                         isOwner(userId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['subjectId', 'savedAt']);
+
+        allow delete: if isSignedIn() && isValidId(userId) && isValidId(questionId) && isOwner(userId);
+      }
+
+      // --- Quiz Attempts ---
+      match /quiz_attempts/{attemptId} {
+        allow get: if isSignedIn() && isValidId(userId) && isValidId(attemptId) && isOwner(userId);
+        allow list: if isSignedIn() && isValidId(userId) && isOwner(userId);
+
+        allow create: if isSignedIn() &&
+                         isValidId(userId) &&
+                         isValidId(attemptId) &&
+                         isOwner(userId) &&
+                         incoming().keys().hasAll(['userId', 'subjectId', 'score', 'total', 'durationSeconds', 'timedMode', 'createdAt']) &&
+                         incoming().keys().hasOnly(['userId', 'subjectId', 'score', 'total', 'durationSeconds', 'timedMode', 'createdAt']) &&
+                         isValidQuizAttempt(incoming());
+
+        allow update: if isSignedIn() &&
+                         isValidQuizAttempt(incoming()) &&
+                         isValidId(userId) &&
+                         isValidId(attemptId) &&
+                         isOwner(userId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['score', 'total', 'durationSeconds', 'timedMode']);
+
+        allow delete: if isSignedIn() && isValidId(userId) && isValidId(attemptId) && isOwner(userId);
+      }
+
+      // --- Custom Flashcards ---
+      match /custom_flashcards/{cardId} {
+        allow get: if isSignedIn() && isValidId(userId) && isValidId(cardId) && isOwner(userId);
+        allow list: if isSignedIn() && isValidId(userId) && isOwner(userId);
+
+        allow create: if isSignedIn() &&
+                         isValidId(userId) &&
+                         isValidId(cardId) &&
+                         isOwner(userId) &&
+                         incoming().keys().hasAll(['userId', 'subjectId', 'front', 'back', 'category', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'subjectId', 'front', 'back', 'category', 'createdAt', 'updatedAt']) &&
+                         isValidCustomFlashcard(incoming());
+
+        allow update: if isSignedIn() &&
+                         isValidCustomFlashcard(incoming()) &&
+                         isValidId(userId) &&
+                         isValidId(cardId) &&
+                         isOwner(userId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['subjectId', 'front', 'back', 'category', 'updatedAt']);
+
+        allow delete: if isSignedIn() && isValidId(userId) && isValidId(cardId) && isOwner(userId);
+      }
+
+      // --- Synced Study Preferences & Custom Names ---
+      match /preferences/{prefId} {
+        allow get: if isSignedIn() && isValidId(userId) && isValidId(prefId) && isOwner(userId);
+        allow list: if isSignedIn() && isValidId(userId) && isOwner(userId);
+
+        allow create: if isSignedIn() &&
+                         isValidId(userId) &&
+                         isValidId(prefId) &&
+                         isOwner(userId) &&
+                         incoming().keys().hasAll([
+                           'userId', 'contrastMode', 'textScaleFactor', 'speechRate', 'speechPitch',
+                           'audioFeedbackEnabled', 'autoProceedSeconds', 'simpleModeEnabled', 'autoReadModule',
+                           'languageCode', 'examDateMillis', 'customAppName', 'customAppSubtitle',
+                           'customAppTagline', 'customMockExamName', 'customCountdownName',
+                           'customModulesName', 'customFlashcardsName', 'customFormulasName',
+                           'customMnemonicsName', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'contrastMode', 'textScaleFactor', 'speechRate', 'speechPitch',
+                           'audioFeedbackEnabled', 'autoProceedSeconds', 'simpleModeEnabled', 'autoReadModule',
+                           'languageCode', 'examDateMillis', 'customAppName', 'customAppSubtitle',
+                           'customAppTagline', 'customMockExamName', 'customCountdownName',
+                           'customModulesName', 'customFlashcardsName', 'customFormulasName',
+                           'customMnemonicsName', 'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidUserStudySettings(incoming());
+
+        allow update: if isSignedIn() &&
+                         isValidUserStudySettings(incoming()) &&
+                         isValidId(userId) &&
+                         isValidId(prefId) &&
+                         isOwner(userId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'contrastMode', 'textScaleFactor', 'speechRate', 'speechPitch',
+                           'audioFeedbackEnabled', 'autoProceedSeconds', 'simpleModeEnabled', 'autoReadModule',
+                           'languageCode', 'examDateMillis', 'customAppName', 'customAppSubtitle',
+                           'customAppTagline', 'customMockExamName', 'customCountdownName',
+                           'customModulesName', 'customFlashcardsName', 'customFormulasName',
+                           'customMnemonicsName', 'updatedAt'
+                         ]);
+
+        allow delete: if isSignedIn() && isValidId(userId) && isValidId(prefId) && isOwner(userId);
+      }
+    }
+  }
+}
