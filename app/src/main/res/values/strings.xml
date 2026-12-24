@@ -8,5 +8,7 @@
     <string name="content_desc_app_logo">Agri Lens Review By MFRC hexagonal logo badge showing a cheerful farmer with straw hat, clipboard, wheat stalks, green leaves, and camera lenses</string>
     <string name="content_desc_author_photo">Portrait of Mark Francis Rogero Cosme, creator of Agri Lens Review By MFRC</string>
     <string name="notification_channel_reminder_name">Daily Study Reminders</string>
-    <string name="notification_channel_reminder_desc">Scheduled daily review reminders for the Agriculturist Licensure Examination</string>
+    <string name="notification_channel_reminder_desc">
+            <string name="default_web_client_id" translatable="false">googleusercontent.com</string>
+        Scheduled daily review reminders for the Agriculturist Licensure Examination</string>
 </resources>
