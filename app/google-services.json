@@ -14,6 +14,14 @@
       },
       "oauth_client": [
         {
+          "client_id": "759182660945-mmb4c9al9cf5fhqmqrtsid77j02997qd.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.aistudio.agrilensreview.mfrc",
+            "certificate_hash": "9c0246c85d1e12c5662b44f7afe4f306c425b4e0"
+          }
+        },
+        {
           "client_id": "759182660945-hs6b3fv7r50un1ljplendgtsepghe9oe.apps.googleusercontent.com",
           "client_type": 3
         }
