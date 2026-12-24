@@ -23,12 +23,10 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.AccessibilityNew
 import androidx.compose.material.icons.filled.Biotech
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.Calculate
-import androidx.compose.material.icons.filled.CloudDone
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Eco
 import androidx.compose.material.icons.filled.Favorite
@@ -48,7 +46,6 @@ import androidx.compose.material.icons.filled.RecordVoiceOver
 import androidx.compose.material.icons.filled.Restaurant
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Style
-import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.filled.TrendingUp
 import androidx.compose.material.icons.filled.Verified
 import androidx.compose.material3.Button
@@ -67,7 +64,6 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.example.data.firebase.CloudSyncStatus
 import com.example.data.model.AppLanguage
 import com.example.data.model.Lesson
 import com.example.data.model.QuizQuestion
@@ -237,8 +233,6 @@ fun AccessibilitySettingsScreen(
     onToggleReminder: (enabled: Boolean) -> Unit,
     onTestSpeech: () -> Unit,
     onTriggerVoiceCommand: () -> Unit,
-    onSyncNow: () -> Unit = {},
-    onSignOut: () -> Unit = {},
     onBack: (() -> Unit)? = null
 ) {
     val prefs = uiState.prefs
@@ -262,78 +256,6 @@ fun AccessibilitySettingsScreen(
                     Column {
                         Text("PWD & Accessibility Hub", style = MaterialTheme.typography.headlineMedium)
                         Text("Inclusive tools for blind, low-vision, mobility & learning support", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                }
-            }
-
-            // Firebase Cloud Account & Sync Card
-            item {
-                val statusLabel = when (val status = uiState.cloudSyncStatus) {
-                    CloudSyncStatus.Idle -> "Connected to Firebase"
-                    CloudSyncStatus.Syncing -> "Syncing with Firebase…"
-                    is CloudSyncStatus.Synced -> "Backed up at ${status.lastSyncedLabel}"
-                    is CloudSyncStatus.Error -> "Sync paused: ${status.message}"
-                }
-                Surface(
-                    shape = RoundedCornerShape(20.dp),
-                    color = MaterialTheme.colorScheme.surface,
-                    border = SubjectCardBorder(),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Filled.CloudDone, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                            Spacer(Modifier.width(8.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = uiState.signedInName.ifBlank { "Google Account" },
-                                    style = MaterialTheme.typography.titleMedium
-                                )
-                                if (uiState.signedInEmail.isNotBlank()) {
-                                    Text(
-                                        text = uiState.signedInEmail,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                            }
-                        }
-                        Text(
-                            text = statusLabel,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = if (uiState.cloudSyncStatus is CloudSyncStatus.Error) {
-                                MaterialTheme.colorScheme.error
-                            } else {
-                                extra.success
-                            }
-                        )
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            Button(
-                                onClick = onSyncNow,
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .heightIn(min = 48.dp)
-                                    .testTag("cloud_sync_now_button")
-                            ) {
-                                Icon(Icons.Filled.Sync, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Spacer(Modifier.width(6.dp))
-                                Text("Sync Now")
-                            }
-                            OutlinedButton(
-                                onClick = onSignOut,
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .heightIn(min = 48.dp)
-                                    .testTag("cloud_sign_out_button")
-                            ) {
-                                Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Spacer(Modifier.width(6.dp))
-                                Text("Sign Out")
-                            }
-                        }
                     }
                 }
             }
@@ -689,10 +611,6 @@ fun MoreHubScreen(
             }
             item {
                 HubRow(Icons.Filled.Person, "Author Biography & Contact Channels", "Mark Francis Rogero Cosme, RAgr • MFRC Creator Studio", onOpenAuthorBio, "hub_author")
-            }
-            item {
-                val acctLabel = if (uiState.signedInEmail.isNotBlank()) uiState.signedInEmail else uiState.signedInName.ifBlank { "Google Account" }
-                HubRow(Icons.Filled.CloudDone, "Firebase Cloud Backup & Account", "Signed in as $acctLabel • Tap to sync or sign out", onOpenAccessibility, "hub_cloud_sync")
             }
         }
     }

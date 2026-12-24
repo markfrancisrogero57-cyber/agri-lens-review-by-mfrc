@@ -214,48 +214,4 @@ class PreferencesRepository(private val context: Context) {
             it.remove(Keys.CUSTOM_MNEMONICS_NAME)
         }
     }
-
-    suspend fun applyCloudSettings(
-        contrastMode: ThemeContrastMode,
-        textScaleFactor: Float,
-        speechRate: Float,
-        speechPitch: Float,
-        audioFeedbackEnabled: Boolean,
-        autoProceedSeconds: Int,
-        simpleModeEnabled: Boolean,
-        autoReadModule: Boolean,
-        language: AppLanguage,
-        examDateMillis: Long,
-        customAppName: String,
-        customAppSubtitle: String,
-        customAppTagline: String,
-        customMockExamName: String,
-        customCountdownName: String,
-        customModulesName: String,
-        customFlashcardsName: String,
-        customFormulasName: String,
-        customMnemonicsName: String
-    ) {
-        context.agriDataStore.edit {
-            it[Keys.CONTRAST_MODE] = contrastMode.name
-            it[Keys.TEXT_SCALE] = textScaleFactor.coerceIn(1.0f, 1.75f)
-            it[Keys.SPEECH_RATE] = speechRate.coerceIn(0.6f, 1.6f)
-            it[Keys.SPEECH_PITCH] = speechPitch.coerceIn(0.7f, 1.4f)
-            it[Keys.AUDIO_FEEDBACK] = audioFeedbackEnabled
-            it[Keys.AUTO_PROCEED_SEC] = autoProceedSeconds.coerceIn(0, 60)
-            it[Keys.SIMPLE_MODE] = simpleModeEnabled
-            it[Keys.AUTO_READ_MODULE] = autoReadModule
-            it[Keys.LANGUAGE] = language.code
-            if (examDateMillis > 0L) it[Keys.EXAM_DATE_MILLIS] = examDateMillis
-            it[Keys.CUSTOM_APP_NAME] = customAppName
-            it[Keys.CUSTOM_APP_SUBTITLE] = customAppSubtitle
-            it[Keys.CUSTOM_APP_TAGLINE] = customAppTagline
-            it[Keys.CUSTOM_MOCK_EXAM_NAME] = customMockExamName
-            it[Keys.CUSTOM_COUNTDOWN_NAME] = customCountdownName
-            it[Keys.CUSTOM_MODULES_NAME] = customModulesName
-            it[Keys.CUSTOM_FLASHCARDS_NAME] = customFlashcardsName
-            it[Keys.CUSTOM_FORMULAS_NAME] = customFormulasName
-            it[Keys.CUSTOM_MNEMONICS_NAME] = customMnemonicsName
-        }
-    }
 }

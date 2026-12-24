@@ -1,19 +1,14 @@
 package com.example.ui
 
-import android.content.Context
-import androidx.lifecycle.ViewModel
+import android.app.Application
+import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.AgriRepository
-import com.example.data.firebase.CloudSyncStatus
-import com.example.data.firebase.FirestoreSyncRepository
 import com.example.data.local.AgriDatabase
-import com.example.data.local.BookmarkedQuestionEntity
 import com.example.data.local.CommunityPostEntity
 import com.example.data.local.CommunityReplyEntity
-import com.example.data.local.CompletedLessonEntity
 import com.example.data.local.CustomFlashcardEntity
 import com.example.data.local.DownloadedPdfEntity
-import com.example.data.local.FavoriteLessonEntity
 import com.example.data.local.PreferencesRepository
 import com.example.data.local.QuizAttemptEntity
 import com.example.data.model.AppLanguage
@@ -28,11 +23,6 @@ import com.example.util.AudioFeedbackHelper
 import com.example.util.PdfExporter
 import com.example.util.StudyReminderScheduler
 import com.example.util.TtsManager
-import com.google.firebase.Firebase
-import com.google.firebase.auth.auth
-import com.google.firebase.firestore.FirebaseFirestoreException
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -41,14 +31,9 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 
 data class AgriUiState(
     val prefs: UserPreferences = UserPreferences(),
@@ -62,39 +47,24 @@ data class AgriUiState(
     val communityPosts: List<CommunityPostEntity> = emptyList(),
     val subjectSummaries: List<SubjectProgressSummary> = emptyList(),
     val badges: List<BadgeItem> = emptyList(),
-    val isExportingPdfSubjectId: String? = null,
-    val cloudSyncStatus: CloudSyncStatus = CloudSyncStatus.Idle,
-    val signedInName: String = "",
-    val signedInEmail: String = ""
+    val isExportingPdfSubjectId: String? = null
 )
 
-class AgriLensViewModel(
-    private val appContext: Context,
-    private val database: AgriDatabase,
-    private val prefsRepo: PreferencesRepository,
-    private val firestoreRepo: FirestoreSyncRepository,
-    val currentUserId: String,
-    val signedInName: String,
-    val signedInEmail: String
-) : ViewModel() {
+class AgriLensViewModel(application: Application) : AndroidViewModel(application) {
 
-    private val dao = database.agriDao()
-    val repository = AgriRepository(dao, prefsRepo)
+    private val database = AgriDatabase.getInstance(application)
+    private val prefsRepo = PreferencesRepository(application)
+    val repository = AgriRepository(database.agriDao(), prefsRepo)
 
-    val ttsManager = TtsManager(appContext)
-    val audioFeedback = AudioFeedbackHelper(appContext)
+    val ttsManager = TtsManager(application)
+    val audioFeedback = AudioFeedbackHelper(application)
 
     private val _exportingPdfId = MutableStateFlow<String?>(null)
-    private val _cloudSyncStatus = MutableStateFlow<CloudSyncStatus>(CloudSyncStatus.Idle)
-    val cloudSyncStatus: StateFlow<CloudSyncStatus> = _cloudSyncStatus.asStateFlow()
-
     private val _snackMessages = MutableSharedFlow<String>(extraBufferCapacity = 4)
     val snackMessages: SharedFlow<String> = _snackMessages.asSharedFlow()
 
     private val _glossaryPresearch = MutableStateFlow("")
     val glossaryPresearch: StateFlow<String> = _glossaryPresearch.asStateFlow()
-
-    private var cloudListenerJobs: List<Job> = emptyList()
 
     init {
         viewModelScope.launch {
@@ -105,188 +75,6 @@ class AgriLensViewModel(
                 ttsManager.updateSettings(prefs.speechRate, prefs.speechPitch)
             }
         }
-        if (currentUserId.isNotBlank()) {
-            startCloudSync()
-        }
-    }
-
-    private fun startCloudSync() {
-        stopCloudSync()
-        Firebase.auth.currentUser?.let { user ->
-            viewModelScope.launch {
-                _cloudSyncStatus.value = CloudSyncStatus.Syncing
-                val profileRes = firestoreRepo.ensureUserProfile(user)
-                if (profileRes.isSuccess) {
-                    _cloudSyncStatus.value = CloudSyncStatus.Synced(nowLabel())
-                } else {
-                    _cloudSyncStatus.value = CloudSyncStatus.Error(
-                        profileRes.exceptionOrNull()?.localizedMessage ?: "Cloud profile sync paused"
-                    )
-                }
-            }
-        }
-
-        val favJob = viewModelScope.launch {
-            firestoreRepo.observeFavoriteLessons(currentUserId)
-                .catch { error -> handleStreamError(error, "favorites") }
-                .collect { cloudFavs ->
-                    cloudFavs.forEach { item ->
-                        if (item.id.isNotBlank()) {
-                            dao.addFavoriteLesson(FavoriteLessonEntity(item.id))
-                        }
-                    }
-                    _cloudSyncStatus.value = CloudSyncStatus.Synced(nowLabel())
-                }
-        }
-
-        val doneJob = viewModelScope.launch {
-            firestoreRepo.observeCompletedLessons(currentUserId)
-                .catch { error -> handleStreamError(error, "completed lessons") }
-                .collect { cloudDone ->
-                    cloudDone.forEach { item ->
-                        if (item.id.isNotBlank() && item.subjectId.isNotBlank()) {
-                            dao.markLessonCompleted(CompletedLessonEntity(item.id, item.subjectId))
-                        }
-                    }
-                }
-        }
-
-        val bmJob = viewModelScope.launch {
-            firestoreRepo.observeBookmarkedQuestions(currentUserId)
-                .catch { error -> handleStreamError(error, "bookmarks") }
-                .collect { cloudBms ->
-                    cloudBms.forEach { item ->
-                        if (item.id.isNotBlank() && item.subjectId.isNotBlank()) {
-                            dao.bookmarkQuestion(BookmarkedQuestionEntity(item.id, item.subjectId))
-                        }
-                    }
-                }
-        }
-
-        val cardJob = viewModelScope.launch {
-            firestoreRepo.observeCustomFlashcards(currentUserId)
-                .catch { error -> handleStreamError(error, "flashcards") }
-                .collect { cloudCards ->
-                    val existingKeys = dao.observeCustomFlashcards().first()
-                        .map { Triple(it.subjectId, it.front, it.back) }
-                        .toHashSet()
-                    cloudCards.forEach { card ->
-                        val key = Triple(card.subjectId, card.front, card.back)
-                        if (card.front.isNotBlank() && card.back.isNotBlank() && key !in existingKeys) {
-                            dao.insertCustomFlashcard(
-                                CustomFlashcardEntity(
-                                    subjectId = card.subjectId,
-                                    front = card.front,
-                                    back = card.back,
-                                    category = card.category
-                                )
-                            )
-                            existingKeys.add(key)
-                        }
-                    }
-                }
-        }
-
-        val settingsJob = viewModelScope.launch {
-            firestoreRepo.observeStudySettings(currentUserId)
-                .catch { error -> handleStreamError(error, "settings") }
-                .collect { cloudSettings ->
-                    if (cloudSettings != null) {
-                        val mode = ThemeContrastMode.entries.firstOrNull { it.name == cloudSettings.contrastMode }
-                            ?: ThemeContrastMode.LIGHT
-                        val lang = AppLanguage.entries.firstOrNull { it.code == cloudSettings.languageCode }
-                            ?: AppLanguage.ENGLISH
-                        prefsRepo.applyCloudSettings(
-                            contrastMode = mode,
-                            textScaleFactor = cloudSettings.textScaleFactor.toFloat(),
-                            speechRate = cloudSettings.speechRate.toFloat(),
-                            speechPitch = cloudSettings.speechPitch.toFloat(),
-                            audioFeedbackEnabled = cloudSettings.audioFeedbackEnabled,
-                            autoProceedSeconds = cloudSettings.autoProceedSeconds.toInt(),
-                            simpleModeEnabled = cloudSettings.simpleModeEnabled,
-                            autoReadModule = cloudSettings.autoReadModule,
-                            language = lang,
-                            examDateMillis = cloudSettings.examDateMillis,
-                            customAppName = cloudSettings.customAppName,
-                            customAppSubtitle = cloudSettings.customAppSubtitle,
-                            customAppTagline = cloudSettings.customAppTagline,
-                            customMockExamName = cloudSettings.customMockExamName,
-                            customCountdownName = cloudSettings.customCountdownName,
-                            customModulesName = cloudSettings.customModulesName,
-                            customFlashcardsName = cloudSettings.customFlashcardsName,
-                            customFormulasName = cloudSettings.customFormulasName,
-                            customMnemonicsName = cloudSettings.customMnemonicsName
-                        )
-                    }
-                }
-        }
-
-        cloudListenerJobs = listOf(favJob, doneJob, bmJob, cardJob, settingsJob)
-    }
-
-    private fun handleStreamError(error: Throwable, label: String) {
-        val firestoreError = generateSequence(error) { it.cause }
-            .filterIsInstance<FirebaseFirestoreException>()
-            .firstOrNull()
-        if (firestoreError == null && error is CancellationException) throw error
-        val rootError = firestoreError ?: error
-        if (Firebase.auth.currentUser?.uid == currentUserId) {
-            _cloudSyncStatus.value = CloudSyncStatus.Error(
-                rootError.localizedMessage ?: "Failed to sync $label"
-            )
-        }
-    }
-
-    fun stopCloudSync() {
-        cloudListenerJobs.forEach { it.cancel() }
-        cloudListenerJobs = emptyList()
-    }
-
-    fun syncNow() {
-        playTap()
-        viewModelScope.launch {
-            _cloudSyncStatus.value = CloudSyncStatus.Syncing
-            val user = Firebase.auth.currentUser
-            if (user == null) {
-                _cloudSyncStatus.value = CloudSyncStatus.Error("Please sign in with Google first")
-                return@launch
-            }
-            var hadError: String? = null
-            firestoreRepo.ensureUserProfile(user).onFailure { hadError = it.localizedMessage }
-            val state = uiState.value
-            firestoreRepo.saveStudySettings(state.prefs).onFailure { hadError = it.localizedMessage }
-            state.favoriteLessonIds.forEach { lessonId ->
-                firestoreRepo.setFavoriteLesson(lessonId).onFailure { hadError = it.localizedMessage }
-            }
-            state.completedLessonIds.forEach { lessonId ->
-                val subjId = repository.getLesson(lessonId)?.subjectId ?: "crop_science"
-                firestoreRepo.setCompletedLesson(lessonId, subjId).onFailure { hadError = it.localizedMessage }
-            }
-            state.bookmarkedQuestionIds.forEach { qId ->
-                val subjId = repository.allQuestions.firstOrNull { it.id == qId }?.subjectId ?: "crop_science"
-                firestoreRepo.setBookmarkedQuestion(qId, subjId).onFailure { hadError = it.localizedMessage }
-            }
-            if (hadError == null) {
-                _cloudSyncStatus.value = CloudSyncStatus.Synced(nowLabel())
-                emitToast("All study progress backed up to Firebase!")
-            } else {
-                _cloudSyncStatus.value = CloudSyncStatus.Error(hadError ?: "Sync encountered an issue")
-                emitToast("Sync paused: ${hadError ?: "check connection"}")
-            }
-        }
-    }
-
-    private fun pushSettingsToCloud() {
-        viewModelScope.launch {
-            val latestPrefs = repository.preferences.first()
-            firestoreRepo.saveStudySettings(latestPrefs)
-                .onSuccess { _cloudSyncStatus.value = CloudSyncStatus.Synced(nowLabel()) }
-                .onFailure { _cloudSyncStatus.value = CloudSyncStatus.Error(it.localizedMessage ?: "Settings sync failed") }
-        }
-    }
-
-    private fun nowLabel(): String {
-        return SimpleDateFormat("h:mm a", Locale.getDefault()).format(Date())
     }
 
     val uiState: StateFlow<AgriUiState> = combine(
@@ -298,8 +86,7 @@ class AgriLensViewModel(
         repository.customFlashcards,
         repository.downloadedPdfs,
         repository.communityPosts,
-        _exportingPdfId,
-        _cloudSyncStatus
+        _exportingPdfId
     ) { values: Array<Any?> ->
         val prefs = values[0] as UserPreferences
         @Suppress("UNCHECKED_CAST")
@@ -317,7 +104,6 @@ class AgriLensViewModel(
         @Suppress("UNCHECKED_CAST")
         val posts = values[7] as List<CommunityPostEntity>
         val exportingId = values[8] as String?
-        val syncStatus = values[9] as CloudSyncStatus
 
         val pdfMap = pdfList.associateBy { it.subjectId }
         val summaries = repository.buildSubjectSummaries(done, attempts)
@@ -335,19 +121,12 @@ class AgriLensViewModel(
             communityPosts = posts,
             subjectSummaries = summaries,
             badges = badges,
-            isExportingPdfSubjectId = exportingId,
-            cloudSyncStatus = syncStatus,
-            signedInName = signedInName,
-            signedInEmail = signedInEmail
+            isExportingPdfSubjectId = exportingId
         )
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5000),
-        initialValue = AgriUiState(
-            subjects = repository.subjects,
-            signedInName = signedInName,
-            signedInEmail = signedInEmail
-        )
+        initialValue = AgriUiState(subjects = repository.subjects)
     )
 
     fun setGlossaryPresearch(query: String) {
@@ -387,8 +166,6 @@ class AgriLensViewModel(
         viewModelScope.launch {
             val isFav = lessonId in uiState.value.favoriteLessonIds
             repository.toggleFavoriteLesson(lessonId, isFav)
-            if (isFav) firestoreRepo.removeFavoriteLesson(lessonId)
-            else firestoreRepo.setFavoriteLesson(lessonId)
             emitToast(if (isFav) "Removed from favorites" else "Saved to favorites")
         }
     }
@@ -398,8 +175,6 @@ class AgriLensViewModel(
         viewModelScope.launch {
             val isDone = lesson.id in uiState.value.completedLessonIds
             repository.toggleLessonCompleted(lesson.id, lesson.subjectId, isDone)
-            if (isDone) firestoreRepo.removeCompletedLesson(lesson.id)
-            else firestoreRepo.setCompletedLesson(lesson.id, lesson.subjectId)
             emitToast(if (isDone) "Marked as unread" else "Lesson completed!")
         }
     }
@@ -409,8 +184,6 @@ class AgriLensViewModel(
         viewModelScope.launch {
             val isBm = questionId in uiState.value.bookmarkedQuestionIds
             repository.toggleBookmarkQuestion(questionId, subjectId, isBm)
-            if (isBm) firestoreRepo.removeBookmarkedQuestion(questionId)
-            else firestoreRepo.setBookmarkedQuestion(questionId, subjectId)
             emitToast(if (isBm) "Bookmark removed" else "Question bookmarked for review")
         }
     }
@@ -424,7 +197,6 @@ class AgriLensViewModel(
     ) {
         viewModelScope.launch {
             repository.recordQuizAttempt(subjectId, score, total, durationSeconds, isTimedMode)
-            firestoreRepo.addQuizAttempt(subjectId, score, total, durationSeconds, isTimedMode)
         }
     }
 
@@ -433,8 +205,7 @@ class AgriLensViewModel(
         playTap()
         viewModelScope.launch {
             repository.addCustomFlashcard(subjectId, front, back, category)
-            firestoreRepo.addCustomFlashcard(subjectId, front, back, category)
-            emitToast("Custom flashcard saved & synced")
+            emitToast("Custom flashcard saved offline")
         }
     }
 
@@ -471,7 +242,7 @@ class AgriLensViewModel(
         viewModelScope.launch {
             _exportingPdfId.value = subject.id
             val lessons = repository.getLessonsForSubject(subject.id)
-            val result = PdfExporter.exportSubjectPdf(appContext, subject, lessons)
+            val result = PdfExporter.exportSubjectPdf(getApplication(), subject, lessons)
             _exportingPdfId.value = null
             result.onSuccess { info ->
                 repository.saveDownloadedPdf(
@@ -493,7 +264,7 @@ class AgriLensViewModel(
         val entity = uiState.value.downloadedPdfs[subject.id] ?: return
         playTap()
         runCatching {
-            PdfExporter.sharePdf(appContext, entity.filePath, subject.titleEn)
+            PdfExporter.sharePdf(getApplication(), entity.filePath, subject.titleEn)
         }.onFailure {
             emitToast("No PDF viewer/share app available")
         }
@@ -524,10 +295,7 @@ class AgriLensViewModel(
     // Accessibility & Settings
     fun setContrastMode(mode: ThemeContrastMode) {
         playTap()
-        viewModelScope.launch {
-            repository.setContrastMode(mode)
-            pushSettingsToCloud()
-        }
+        viewModelScope.launch { repository.setContrastMode(mode) }
     }
 
     fun cycleHighContrast() {
@@ -544,66 +312,48 @@ class AgriLensViewModel(
 
     fun setTextScale(scale: Float) {
         playTap()
-        viewModelScope.launch {
-            repository.setTextScale(scale)
-            pushSettingsToCloud()
-        }
+        viewModelScope.launch { repository.setTextScale(scale) }
     }
 
     fun setSpeechRate(rate: Float) {
         playTap()
-        viewModelScope.launch {
-            repository.setSpeechRate(rate)
-            pushSettingsToCloud()
-        }
+        viewModelScope.launch { repository.setSpeechRate(rate) }
     }
 
     fun setSpeechPitch(pitch: Float) {
         playTap()
-        viewModelScope.launch {
-            repository.setSpeechPitch(pitch)
-            pushSettingsToCloud()
-        }
+        viewModelScope.launch { repository.setSpeechPitch(pitch) }
     }
 
     fun setAudioFeedback(enabled: Boolean) {
         viewModelScope.launch {
             repository.setAudioFeedback(enabled)
             if (enabled) audioFeedback.playTap(true)
-            pushSettingsToCloud()
         }
     }
 
     fun setAutoProceedSeconds(seconds: Int) {
         playTap()
-        viewModelScope.launch {
-            repository.setAutoProceedSeconds(seconds)
-            pushSettingsToCloud()
-        }
+        viewModelScope.launch { repository.setAutoProceedSeconds(seconds) }
     }
 
     fun setSimpleMode(enabled: Boolean) {
         playTap()
         viewModelScope.launch {
             repository.setSimpleMode(enabled)
-            pushSettingsToCloud()
             emitToast(if (enabled) "Simple Mode enabled" else "Standard notes restored")
         }
     }
 
     fun setAutoReadModule(enabled: Boolean) {
         playTap()
-        viewModelScope.launch {
-            repository.setAutoReadModule(enabled)
-            pushSettingsToCloud()
-        }
+        viewModelScope.launch { repository.setAutoReadModule(enabled) }
     }
 
     fun setLanguage(language: AppLanguage) {
         playTap()
         viewModelScope.launch {
             repository.setLanguage(language)
-            pushSettingsToCloud()
             emitToast("Language: ${language.label}")
         }
     }
@@ -613,10 +363,10 @@ class AgriLensViewModel(
         viewModelScope.launch {
             repository.setReminder(enabled, hour, minute)
             if (enabled) {
-                StudyReminderScheduler.scheduleDaily(appContext, hour, minute)
+                StudyReminderScheduler.scheduleDaily(getApplication(), hour, minute)
                 emitToast(String.format("Daily reminder set for %02d:%02d", hour, minute))
             } else {
-                StudyReminderScheduler.cancel(appContext)
+                StudyReminderScheduler.cancel(getApplication())
                 emitToast("Daily reminder turned off")
             }
         }
@@ -626,7 +376,6 @@ class AgriLensViewModel(
         playTap()
         viewModelScope.launch {
             repository.setExamDateMillis(millis)
-            pushSettingsToCloud()
             emitToast("Board exam countdown updated")
         }
     }
@@ -659,7 +408,6 @@ class AgriLensViewModel(
             repository.updateCustomNames(
                 appName, appSubtitle, appTagline, mockExamName, countdownName, modulesName, flashcardsName, formulasName, mnemonicsName
             )
-            pushSettingsToCloud()
             emitToast("App & features renamed successfully!")
         }
     }
@@ -668,13 +416,11 @@ class AgriLensViewModel(
         playTap()
         viewModelScope.launch {
             repository.resetCustomNames()
-            pushSettingsToCloud()
             emitToast("Reset all names to default!")
         }
     }
 
     override fun onCleared() {
-        stopCloudSync()
         ttsManager.shutdown()
         audioFeedback.release()
         super.onCleared()

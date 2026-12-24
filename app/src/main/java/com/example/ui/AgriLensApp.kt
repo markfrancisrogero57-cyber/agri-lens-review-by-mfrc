@@ -69,7 +69,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -79,7 +78,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
-import androidx.credentials.CredentialManager
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
@@ -87,13 +85,14 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
-import com.example.data.firebase.signOutWithCredentialClear
 import com.example.data.model.AppLanguage
 import com.example.data.model.BloomFilter
 import com.example.data.model.DifficultyFilter
 import com.example.data.seed.CurriculumData
 import com.example.data.seed.TosBlueprintData
 import com.example.ui.components.NowSpeakingBanner
+import com.example.ui.components.StartupDialogStep
+import com.example.ui.components.StartupGreetingsDialog
 import com.example.ui.screens.AccessibilitySettingsScreen
 import com.example.ui.screens.AudioAndDiagramsScreen
 import com.example.ui.screens.AuthorBioScreen
@@ -208,15 +207,13 @@ fun AgriLensApp(viewModel: AgriLensViewModel) {
     val glossaryPresearch by viewModel.glossaryPresearch.collectAsStateWithLifecycle()
 
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    val credentialManager = remember(context) { CredentialManager.create(context) }
     val navController = rememberNavController()
     val snackbarHostState = remember { SnackbarHostState() }
 
     var showExamDatePicker by remember { mutableStateOf(false) }
     var showVoiceDialog by remember { mutableStateOf(false) }
     var showMockExamDialog by remember { mutableStateOf(false) }
-    var showFbDialog by remember { mutableStateOf(true) }
+    var startupStep by remember { mutableStateOf(StartupDialogStep.WELCOME) }
     var pendingReminderEnable by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
@@ -1132,14 +1129,6 @@ fun AgriLensApp(viewModel: AgriLensViewModel) {
                                     )
                                 },
                                 onTriggerVoiceCommand = requestVoiceCommand,
-                                onSyncNow = viewModel::syncNow,
-                                onSignOut = {
-                                    signOutWithCredentialClear(
-                                        credentialManager = credentialManager,
-                                        scope = scope,
-                                        onBeforeSignOut = { viewModel.stopCloudSync() }
-                                    )
-                                },
                                 onBack = { navController.popBackStack() }
                             )
                         }
@@ -1316,35 +1305,15 @@ fun AgriLensApp(viewModel: AgriLensViewModel) {
             )
         }
 
-        if (showFbDialog) {
-            AlertDialog(
-                onDismissRequest = { /* mandatory support prompt */ },
-                title = { Text("Support Agri Lens Review By MFRC") },
-                text = {
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text(
-                            text = "Agri Lens Review is completely FREE to use! All we ask in return is your simple support please LIKE, FOLLOW, and SHARE our Facebook page so we can help more future agriculturists!\n\nFB Page:\nAgri Lens Review By MFRC",
-                            style = MaterialTheme.typography.bodyMedium
-                        )
-                    }
-                },
-                confirmButton = {
-                    Button(
-                        onClick = {
-                            val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://www.facebook.com/share/1KaeSYZvR9/"))
-                            runCatching { context.startActivity(intent) }
-                            showFbDialog = false
-                        },
-                        modifier = Modifier.heightIn(min = 48.dp)
-                    ) { Text("👍 Like & Follow FB Page") }
-                },
-                dismissButton = {
-                    OutlinedButton(
-                        onClick = { showFbDialog = false },
-                        modifier = Modifier.heightIn(min = 48.dp)
-                    ) { Text("Continue to App") }
-                }
-            )
-        }
+        StartupGreetingsDialog(
+            step = startupStep,
+            onContinueFromWelcome = { startupStep = StartupDialogStep.SUPPORT },
+            onLikeFollowFacebook = {
+                val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://www.facebook.com/share/1KaeSYZvR9/"))
+                runCatching { context.startActivity(intent) }
+                startupStep = StartupDialogStep.NONE
+            },
+            onContinueToApp = { startupStep = StartupDialogStep.NONE }
+        )
     }
 }

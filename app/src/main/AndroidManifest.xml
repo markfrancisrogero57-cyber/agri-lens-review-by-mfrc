@@ -2,9 +2,6 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
-    <!-- Normal install-time permission for Firebase Auth & Cloud Firestore sync -->
-    <uses-permission android:name="android.permission.INTERNET" />
-
     <!-- Optional runtime permissions: requested only when user triggers Voice Commands or Study Reminders -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />

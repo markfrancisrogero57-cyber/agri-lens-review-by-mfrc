@@ -8,7 +8,17 @@
     <string name="content_desc_app_logo">Agri Lens Review By MFRC hexagonal logo badge showing a cheerful farmer with straw hat, clipboard, wheat stalks, green leaves, and camera lenses</string>
     <string name="content_desc_author_photo">Portrait of Mark Francis Rogero Cosme, creator of Agri Lens Review By MFRC</string>
     <string name="notification_channel_reminder_name">Daily Study Reminders</string>
-    <string name="notification_channel_reminder_desc">
-            <string name="default_web_client_id" translatable="false">googleusercontent.com</string>
-        Scheduled daily review reminders for the Agriculturist Licensure Examination</string>
+    <string name="notification_channel_reminder_desc">Scheduled daily review reminders for the Agriculturist Licensure Examination</string>
+    <string name="welcome_title">Hello Ka‑AgriLens!</string>
+    <string name="welcome_subtitle">Welcome to Agri Lens Review By MFRC!</string>
+    <string name="welcome_body_1">This app is made especially for you, every future agriculturist who dreams of passing the licensure exam.</string>
+    <string name="welcome_body_2">Let’s start learning and growing together toward your licensure dream!</string>
+    <string name="welcome_continue_cta">Continue</string>
+    <string name="support_title">Support Agri Lens Review By MFRC</string>
+    <string name="support_body">Agri Lens Review is completely FREE to use! All we ask in return is your simple support — please LIKE, FOLLOW, and SHARE our Facebook page so we can help more future agriculturists!</string>
+    <string name="support_fb_label">FB Page</string>
+    <string name="support_fb_name">Agri Lens Review By MFRC</string>
+    <string name="support_fb_cta">Like &amp; Follow FB Page</string>
+    <string name="support_continue_cta">Continue to App</string>
+    <string name="startup_step_indicator">Step %1$d of 2</string>
 </resources>
