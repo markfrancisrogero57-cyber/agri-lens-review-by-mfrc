@@ -59,7 +59,8 @@ fun attemptAutoSignIn(
         return
     }
     val clientId = try {
-        context.getString(R.string.default_web_client_id)
+                    "googleusercontent.com"
+        
     } catch (_: Exception) {
         onUnauthenticated()
         return
