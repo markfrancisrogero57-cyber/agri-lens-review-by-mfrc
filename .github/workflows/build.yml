@@ -26,7 +26,9 @@ jobs:
 
       - name: Build Debug APK
         run: ./gradlew assembleDebug
-
+      - name: Print SHA-1
+        run: find . -name "debug.keystore" -exec keytool -list -v -keystore {} -alias androiddebugkey -storepass android -keypass android \; | grep SHA1 || keytool -list -v -keystore ~/.android/debug.keystore -alias androiddebugkey -storepass android -keypass android | grep SHA1
+        
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
