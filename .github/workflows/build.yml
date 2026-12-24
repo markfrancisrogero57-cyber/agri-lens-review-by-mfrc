@@ -1,7 +1,8 @@
+name: Build Android APK
 
 on:
   push:
-    branches: [ main, master ]
+    branches: [ main ]
   workflow_dispatch:
 
 jobs:
@@ -18,19 +19,26 @@ jobs:
           java-version: '17'
           distribution: 'temurin'
 
-      - name: Generate debug.keystore
-        run: keytool -genkey -v -keystore debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+      # Tanggalin ang Node/Capacitor steps na ito kung pure Kotlin/Android Studio project na ang repo mo
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Build Web Assets & Sync Capacitor
+        run: |
+          npm install
+          npm run build
+          npx cap sync android
 
       - name: Grant execute permission for gradlew
-        run: chmod +x gradlew
+        run: chmod +x ./gradlew
 
       - name: Build Debug APK
         run: ./gradlew assembleDebug
-      - name: Print SHA-1
-        run: find . -name "debug.keystore" -exec keytool -list -v -keystore {} -alias androiddebugkey -storepass android -keypass android \; | grep SHA1 || keytool -list -v -keystore ~/.android/debug.keystore -alias androiddebugkey -storepass android -keypass android | grep SHA1
-        
+
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: Agri-Lens-Review-APK
+          name: AgLE-Reviewer-APK
           path: app/build/outputs/apk/debug/app-debug.apk
